@@ -10,7 +10,6 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -34,15 +33,8 @@ internal class BleScanner(
             handler.postDelayed(restartScan, RESTART_DELAY_MS)
         }
     }
-    private val filters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    private val filters =
         listOf(ScanFilter.Builder().setAdvertisingDataType(ScanRecord.DATA_TYPE_MANUFACTURER_SPECIFIC_DATA).build())
-    } else {
-        // Android 12 cannot filter for manufacturer data without specifying a company.
-        listOf(
-            ScanFilter.Builder().setDeviceName("TPMS").build(),
-            ScanFilter.Builder().setManufacturerData(0x0008, byteArrayOf()).build(),
-        )
-    }
 
     fun start(): Boolean {
         if (session != null) return true

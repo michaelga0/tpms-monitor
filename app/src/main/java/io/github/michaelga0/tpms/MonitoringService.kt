@@ -14,7 +14,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
 import android.util.Log
 
@@ -37,11 +36,7 @@ internal class MonitoringService : Service() {
     override fun onCreate() {
         super.onCreate()
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(bluetoothState, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            registerReceiver(bluetoothState, filter)
-        }
+        registerReceiver(bluetoothState, filter, Context.RECEIVER_EXPORTED)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
