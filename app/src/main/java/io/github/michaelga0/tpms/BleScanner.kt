@@ -9,7 +9,6 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import android.util.Log
 
 internal class BleScanner(
@@ -21,7 +20,6 @@ internal class BleScanner(
 
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
-    private val serviceUuid = ParcelUuid.fromString(TpmsPacket.SERVICE_UUID)
     private var session: Pair<BluetoothLeScanner, ScanCallback>? = null
 
     @SuppressLint("MissingPermission")
@@ -39,11 +37,19 @@ internal class BleScanner(
                     handler.post {
                         if (session?.second !== scan) return@post
                         val record = result.scanRecord ?: return@post
-                        if (record.deviceName != TpmsPacket.DEVICE_NAME ||
-                            serviceUuid !in record.serviceUuids.orEmpty()
-                        ) return@post
-                        val payload = record.getManufacturerSpecificData(TpmsPacket.COMPANY_ID) ?: return@post
-                        TpmsPacket.decode(payload, result.timestampNanos / 1_000_000)?.let(onReading)
+                        val device = result.device ?: return@post
+                        try {
+                            TpmsPacket.decode(
+                                record.bytes,
+                                device.name,
+                                device.address,
+                                result.timestampNanos / 1_000_000,
+                            )?.let(onReading)
+                        } catch (error: SecurityException) {
+                            Log.w("TPMS", "Bluetooth access revoked while reading scan result", error)
+                            stop()
+                            onError(Error.ACCESS_DENIED)
+                        }
                     }
                 }
 
