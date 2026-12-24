@@ -1,9 +1,7 @@
 package io.github.michaelga0.tpms
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,16 +17,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
-    private val permissions = arrayOf(
-        Manifest.permission.BLUETOOTH_SCAN,
-        Manifest.permission.BLUETOOTH_CONNECT,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
     private val handler = Handler(Looper.getMainLooper())
-    private val store by lazy { SensorStore(this) }
-    private val model by lazy { MonitorModel(store.load()) }
-    private val scanner by lazy { BleScanner(this, model::receive, ::onScanError) }
+    private val app get() = application as TpmsApplication
+    private val store get() = app.store
+    private val model get() = app.model
     private var foreground = false
     private lateinit var status: TextView
     private lateinit var scanAction: Button
@@ -58,8 +50,7 @@ class MainActivity : Activity() {
         content.addView(label("TPMS Monitor", 26f))
         status = label("", 16f).apply { visibility = View.GONE }.also(content::addView)
         scanAction = Button(this).apply {
-            visibility = View.GONE
-            setOnClickListener { startScan(requestPermissions = true) }
+            setOnClickListener { startMonitoring(requestPermissions = true) }
         }.also(content::addView)
         content.addView(label("My sensors", 20f))
         sensorList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -73,49 +64,46 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        startScan(requestPermissions = false)
+        startMonitoring(requestPermissions = false)
         handler.post(refresh)
     }
 
     override fun onStop() {
         foreground = false
         handler.removeCallbacks(refresh)
-        scanner.stop()
         super.onStop()
     }
 
-    private fun startScan(requestPermissions: Boolean) {
-        if (!foreground) return
-        if (permissions.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-            showScanAction("Enable scanning")
-            if (requestPermissions) requestPermissions(permissions, SCAN_PERMISSIONS_REQUEST)
+    private fun startMonitoring(requestPermissions: Boolean) {
+        if (!foreground || app.monitoring) return
+        if (!MonitoringService.hasPermissions(this)) {
+            if (requestPermissions) requestPermissions(MonitoringService.permissions, SCAN_PERMISSIONS_REQUEST)
             return
         }
-        if (scanner.start()) {
-            status.visibility = View.GONE
-            scanAction.visibility = View.GONE
-        }
+        MonitoringService.start(this)
     }
 
-    private fun onScanError(error: BleScanner.Error) = showScanAction("Retry", when (error) {
-        BleScanner.Error.UNAVAILABLE -> "Bluetooth is unavailable"
-        BleScanner.Error.ACCESS_DENIED -> "Bluetooth access denied"
-        BleScanner.Error.FAILED -> "Scan failed"
-    })
-
-    private fun showScanAction(action: String, message: String? = null) {
+    private fun renderMonitoring() {
+        val message = when (app.scanError) {
+            BleScanner.Error.UNAVAILABLE -> "Bluetooth is unavailable"
+            BleScanner.Error.ACCESS_DENIED -> "Bluetooth access denied"
+            BleScanner.Error.FAILED -> "Scan failed"
+            null -> null
+        }
         status.text = message
         status.visibility = if (message == null) View.GONE else View.VISIBLE
-        scanAction.text = action
-        scanAction.visibility = View.VISIBLE
+        val hasPermissions = MonitoringService.hasPermissions(this)
+        scanAction.text = if (hasPermissions) "Retry" else "Enable scanning"
+        scanAction.visibility = if (!hasPermissions || (!app.monitoring && message != null)) View.VISIBLE else View.GONE
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == SCAN_PERMISSIONS_REQUEST) startScan(requestPermissions = false)
+        if (requestCode == SCAN_PERMISSIONS_REQUEST) startMonitoring(requestPermissions = false)
     }
 
     private fun render() {
+        renderMonitoring()
         val screen = model.screen(SystemClock.elapsedRealtime())
         val keys = screen.saved.map { it.sensorId }
         if (sensorList.childCount == 0 || keys != sensorViews.keys.toList()) rebuildSensorList(keys)

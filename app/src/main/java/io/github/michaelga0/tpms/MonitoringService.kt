@@ -1,0 +1,132 @@
+package io.github.michaelga0.tpms
+
+import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+
+internal class MonitoringService : Service() {
+    private val app get() = application as TpmsApplication
+    private val scanner by lazy { BleScanner(this, app.model::receive, ::onScanError) }
+    private val bluetoothState = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !app.monitoring) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_ON -> startScanner()
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                    scanner.stop()
+                    app.scanError = BleScanner.Error.UNAVAILABLE
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(bluetoothState, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(bluetoothState, filter)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (app.monitoring) return START_STICKY
+        if (!hasPermissions(this)) {
+            onScanError(BleScanner.Error.ACCESS_DENIED)
+            return START_NOT_STICKY
+        }
+        try {
+            startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            app.monitoring = true
+            startScanner()
+        } catch (error: SecurityException) {
+            Log.w("TPMS", "Could not start background monitoring", error)
+            onScanError(BleScanner.Error.ACCESS_DENIED)
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(bluetoothState)
+        scanner.stop()
+        app.monitoring = false
+        super.onDestroy()
+    }
+
+    private fun startScanner() {
+        app.scanError = null
+        scanner.start()
+    }
+
+    private fun onScanError(error: BleScanner.Error) {
+        app.scanError = error
+        if (error == BleScanner.Error.UNAVAILABLE) {
+            scanner.stop()
+        } else {
+            stopSelf()
+        }
+    }
+
+    private fun notification(): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Background monitoring", NotificationManager.IMPORTANCE_LOW),
+        )
+        val openDashboard = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Monitoring tires")
+            .setContentIntent(openDashboard)
+            .setOngoing(true)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "monitoring"
+        private const val NOTIFICATION_ID = 1
+        val permissions = arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+
+        fun hasPermissions(context: Context): Boolean =
+            permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+        fun start(context: Context) {
+            val app = context.applicationContext as TpmsApplication
+            if (app.monitoring || !hasPermissions(context)) return
+            try {
+                context.startForegroundService(Intent(context, MonitoringService::class.java))
+            } catch (error: ForegroundServiceStartNotAllowedException) {
+                Log.w("TPMS", "Android blocked the monitoring service start", error)
+                app.scanError = BleScanner.Error.FAILED
+            } catch (error: SecurityException) {
+                Log.w("TPMS", "Could not start the monitoring service", error)
+                app.scanError = BleScanner.Error.ACCESS_DENIED
+            }
+        }
+    }
+}
