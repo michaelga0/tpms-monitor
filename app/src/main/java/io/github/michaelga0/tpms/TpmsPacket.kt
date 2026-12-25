@@ -9,7 +9,8 @@ internal data class Reading(
 )
 
 internal object TpmsPacket {
-    private const val DEVICE_NAME = "TPMS"
+    const val DEVICE_NAME = "TPMS"
+    const val COMPANY_ID = 0x0008
     private val packetSignature = byteArrayOf(5, 0x08) + DEVICE_NAME.encodeToByteArray() + byteArrayOf(12, 0xff.toByte())
 
     fun decode(record: ByteArray, deviceName: String?, address: String, receivedAtMs: Long): Reading? {

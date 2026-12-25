@@ -5,7 +5,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
-import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -33,8 +32,10 @@ internal class BleScanner(
             handler.postDelayed(restartScan, RESTART_DELAY_MS)
         }
     }
-    private val filters =
-        listOf(ScanFilter.Builder().setAdvertisingDataType(ScanRecord.DATA_TYPE_MANUFACTURER_SPECIFIC_DATA).build())
+    private val filters = listOf(
+        ScanFilter.Builder().setDeviceName(TpmsPacket.DEVICE_NAME).build(),
+        ScanFilter.Builder().setManufacturerData(TpmsPacket.COMPANY_ID, byteArrayOf()).build(),
+    )
 
     fun start(): Boolean {
         if (session != null) return true

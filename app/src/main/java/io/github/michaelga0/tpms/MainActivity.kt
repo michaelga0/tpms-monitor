@@ -1,10 +1,13 @@
 package io.github.michaelga0.tpms
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -21,7 +24,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dashboard = DashboardView(this, { startMonitoring(requestPermissions = true) }, ::editSensor)
+        dashboard = DashboardView(this, ::onScanAction, ::editSensor)
         setContentView(dashboard)
         render()
     }
@@ -29,7 +32,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        startMonitoring(requestPermissions = false, refreshScan = true)
+        startMonitoring()
         handler.post(refresh)
     }
 
@@ -39,18 +42,23 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun startMonitoring(requestPermissions: Boolean, refreshScan: Boolean = false) {
-        if (!foreground || (app.monitoring && !refreshScan)) return
+    private fun onScanAction() {
         if (!MonitoringService.hasPermissions(this)) {
-            if (requestPermissions) requestPermissions(MonitoringService.permissions, SCAN_PERMISSIONS_REQUEST)
-            return
+            requestPermissions(MonitoringService.permissions, SCAN_PERMISSIONS_REQUEST)
+        } else if (app.monitoring && !MonitoringService.hasBackgroundLocation(this)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } else {
+            startMonitoring()
         }
-        MonitoringService.start(this, refreshScan)
+    }
+
+    private fun startMonitoring() {
+        if (foreground) MonitoringService.start(this, refreshScan = true)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == SCAN_PERMISSIONS_REQUEST) startMonitoring(requestPermissions = false)
+        if (requestCode == SCAN_PERMISSIONS_REQUEST) startMonitoring()
     }
 
     private fun render() {
@@ -59,6 +67,7 @@ class MainActivity : Activity() {
             app.scanError,
             app.monitoring,
             MonitoringService.hasPermissions(this),
+            MonitoringService.hasBackgroundLocation(this),
         )
     }
 

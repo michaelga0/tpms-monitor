@@ -53,8 +53,17 @@ internal class MonitoringService : Service() {
             onScanError(BleScanner.Error.ACCESS_DENIED)
             return START_NOT_STICKY
         }
+        if (intent?.action != ACTION_REFRESH_SCAN && !hasBackgroundLocation(this)) {
+            Log.i("TPMS", "Monitoring cannot start in the background without all-time location permission")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
-            startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            startForeground(
+                NOTIFICATION_ID,
+                notification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
             app.monitoring = true
             startScanner()
         } catch (error: SecurityException) {
@@ -117,9 +126,16 @@ internal class MonitoringService : Service() {
         fun hasPermissions(context: Context): Boolean =
             permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
+        fun hasBackgroundLocation(context: Context): Boolean =
+            context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
         fun start(context: Context, refreshScan: Boolean = false) {
             val app = context.applicationContext as TpmsApplication
             if ((app.monitoring && !refreshScan) || !hasPermissions(context)) return
+            if (!refreshScan && !hasBackgroundLocation(context)) {
+                Log.i("TPMS", "Skipping monitoring at boot without all-time location permission")
+                return
+            }
             try {
                 val intent = Intent(context, MonitoringService::class.java)
                 if (refreshScan) intent.action = ACTION_REFRESH_SCAN

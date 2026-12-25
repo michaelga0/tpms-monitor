@@ -67,6 +67,7 @@ internal class DashboardView(
         error: BleScanner.Error?,
         monitoring: Boolean,
         hasPermissions: Boolean,
+        hasBackgroundLocation: Boolean,
     ) {
         val message = when (error) {
             BleScanner.Error.UNAVAILABLE -> "Bluetooth is unavailable"
@@ -74,12 +75,19 @@ internal class DashboardView(
             BleScanner.Error.FAILED -> "Scan failed"
             null -> null
         }
-        val showAction = !hasPermissions || (!monitoring && message != null)
-        scanPanel.visibility = if (message != null || showAction) View.VISIBLE else View.GONE
-        scanStatus.visibility = if (message != null) View.VISIBLE else View.GONE
-        scanStatus.updateText(message.orEmpty())
-        scanAction.visibility = if (showAction) View.VISIBLE else View.GONE
-        scanAction.updateText(if (hasPermissions) "Retry" else "Enable scanning")
+        val needsBootPermission = hasPermissions && monitoring && !hasBackgroundLocation
+        val status = message ?: if (needsBootPermission) "Allow location all the time to start monitoring after reboot" else null
+        val action = when {
+            !hasPermissions -> "Enable scanning"
+            needsBootPermission -> "Open app settings"
+            !monitoring && message != null -> "Retry"
+            else -> null
+        }
+        scanPanel.visibility = if (status != null || action != null) View.VISIBLE else View.GONE
+        scanStatus.visibility = if (status != null) View.VISIBLE else View.GONE
+        scanStatus.updateText(status.orEmpty())
+        scanAction.visibility = if (action != null) View.VISIBLE else View.GONE
+        scanAction.updateText(action.orEmpty())
 
         val savedIds = screen.saved.map { it.sensorId }
         if (savedIds != cards.keys.toList()) {
