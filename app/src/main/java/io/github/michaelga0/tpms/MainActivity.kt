@@ -1,13 +1,16 @@
 package io.github.michaelga0.tpms
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -24,7 +27,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dashboard = DashboardView(this, ::onScanAction, ::editSensor)
+        dashboard = DashboardView(this, ::onScanAction, ::setAlerts, ::editSensor)
         setContentView(dashboard)
         render()
     }
@@ -59,9 +62,35 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == SCAN_PERMISSIONS_REQUEST) startMonitoring()
+        if (requestCode == ALERT_PERMISSION_REQUEST) {
+            val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            updateAlertsEnabled(granted)
+            if (!granted) {
+                Toast.makeText(this, "Allow notifications in Android settings to turn on alerts", Toast.LENGTH_LONG).show()
+            }
+            render()
+        }
+    }
+
+    private fun setAlerts(enabled: Boolean) {
+        if (enabled && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            dashboard.showAlertsEnabled(false)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ALERT_PERMISSION_REQUEST)
+            return
+        }
+        updateAlertsEnabled(enabled)
+        render()
+    }
+
+    private fun updateAlertsEnabled(enabled: Boolean) {
+        app.pressureAlerts.setEnabled(enabled)
+        if (!enabled) app.batteryAlerts.clearAll()
+        app.updatePressureAlert()
     }
 
     private fun render() {
+        dashboard.showAlertsEnabled(app.pressureAlerts.enabled &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         dashboard.render(
             app.model.screen(SystemClock.elapsedRealtime()),
             app.scanError,
@@ -75,15 +104,19 @@ class MainActivity : Activity() {
         showSensorEditor(this, sensorId, app.model.settings(sensorId), save = { settings ->
             app.store.save(sensorId, settings)
             app.model.save(sensorId, settings)
+            app.updatePressureAlert()
             render()
         }, remove = {
             app.store.remove(sensorId)
             app.model.remove(sensorId)
+            app.batteryAlerts.clear(sensorId)
+            app.updatePressureAlert()
             render()
         })
     }
 
     private companion object {
         const val SCAN_PERMISSIONS_REQUEST = 1
+        const val ALERT_PERMISSION_REQUEST = 2
     }
 }

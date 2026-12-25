@@ -13,9 +13,11 @@ internal class MonitorModel(initialSettings: Map<String, SensorSettings>) {
     private val settings = initialSettings.toMutableMap()
     private val readings = mutableMapOf<String, Reading>()
 
-    fun receive(reading: Reading) {
+    fun receive(reading: Reading): Boolean {
         val previous = readings[reading.sensorId]
-        if (previous == null || previous.receivedAtMs <= reading.receivedAtMs) readings[reading.sensorId] = reading
+        if (previous != null && previous.receivedAtMs > reading.receivedAtMs) return false
+        readings[reading.sensorId] = reading
+        return true
     }
 
     fun settings(sensorId: String): SensorSettings? = settings[sensorId]
@@ -23,6 +25,14 @@ internal class MonitorModel(initialSettings: Map<String, SensorSettings>) {
     fun save(sensorId: String, value: SensorSettings) { settings[sensorId] = value }
 
     fun remove(sensorId: String) { settings.remove(sensorId) }
+
+    fun pressureAlertExpiresAt(nowMs: Long): Long? = settings.entries.mapNotNull { (sensorId, limits) ->
+        val reading = readings[sensorId] ?: return@mapNotNull null
+        if (freshAge(nowMs, reading) == null || !limits.isOutsideRange(reading.displayedPsi())) {
+            return@mapNotNull null
+        }
+        reading.receivedAtMs + READING_FRESHNESS_MS
+    }.maxOrNull()
 
     fun screen(nowMs: Long): Screen {
         val saved = settings.entries
@@ -40,6 +50,10 @@ internal class MonitorModel(initialSettings: Map<String, SensorSettings>) {
 
     private fun freshAge(nowMs: Long, reading: Reading): Long? {
         val ageMs = (nowMs - reading.receivedAtMs).coerceAtLeast(0)
-        return if (ageMs < 20_000L) ageMs / 1000 else null
+        return if (ageMs < READING_FRESHNESS_MS) ageMs / 1000 else null
+    }
+
+    private companion object {
+        const val READING_FRESHNESS_MS = 20_000L
     }
 }

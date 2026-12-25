@@ -7,12 +7,15 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 internal class DashboardView(
     context: Context,
     onScanAction: () -> Unit,
+    onAlertsChanged: (Boolean) -> Unit,
     private val onEditSensor: (String) -> Unit,
 ) : ScrollView(context) {
     private val accent = context.getColor(R.color.dashboard_accent)
@@ -31,6 +34,15 @@ internal class DashboardView(
     private val nearbyCount = text("", 13f, secondary)
     private val savedEmpty = emptyCard("No sensors added yet")
     private val nearbyEmpty = emptyCard("No nearby sensors")
+    private val alertsSwitch = Switch(context).apply {
+        contentDescription = "Tire sensor alerts"
+        minHeight = dp(48)
+        minWidth = dp(48)
+        setOnCheckedChangeListener { _, checked ->
+            if (!renderingAlerts) onAlertsChanged(checked)
+        }
+    }
+    private var renderingAlerts = false
     private val cards = linkedMapOf<String, SensorCard>()
     private var nearbyIds = emptyList<String>()
 
@@ -50,7 +62,15 @@ internal class DashboardView(
         header.addView(text("TPMS Monitor", 26f, primaryText, bold = true).apply {
             setPadding(dp(12), 0, 0, 0)
             isAccessibilityHeading = true
-        })
+        }, weighted())
+        header.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_bell)
+            setColorFilter(secondary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(8) })
+        header.addView(alertsSwitch, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(8) })
         content.append(header)
 
         scanPanel.append(scanStatus)
@@ -60,6 +80,12 @@ internal class DashboardView(
         addSection("Nearby", nearbyCount, nearbyList)
         savedList.append(savedEmpty)
         nearbyList.append(nearbyEmpty)
+    }
+
+    fun showAlertsEnabled(enabled: Boolean) {
+        renderingAlerts = true
+        alertsSwitch.isChecked = enabled
+        renderingAlerts = false
     }
 
     fun render(

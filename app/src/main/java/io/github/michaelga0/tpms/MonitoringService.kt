@@ -19,7 +19,7 @@ import android.util.Log
 
 internal class MonitoringService : Service() {
     private val app get() = application as TpmsApplication
-    private val scanner by lazy { BleScanner(this, app.model::receive, ::onScanError) }
+    private val scanner by lazy { BleScanner(this, ::onReading, ::onScanError) }
     private val bluetoothState = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !app.monitoring) return
@@ -44,6 +44,7 @@ internal class MonitoringService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (app.monitoring) {
             if (intent?.action == ACTION_REFRESH_SCAN) {
+                app.updatePressureAlert()
                 scanner.stop()
                 startScanner()
             }
@@ -77,6 +78,7 @@ internal class MonitoringService : Service() {
     override fun onDestroy() {
         unregisterReceiver(bluetoothState)
         scanner.stop()
+        app.stopPressureAlert()
         app.monitoring = false
         super.onDestroy()
     }
@@ -84,6 +86,13 @@ internal class MonitoringService : Service() {
     private fun startScanner() {
         app.scanError = null
         scanner.start()
+    }
+
+    private fun onReading(reading: Reading) {
+        if (!app.model.receive(reading)) return
+        val settings = app.model.settings(reading.sensorId) ?: return
+        app.updatePressureAlert()
+        if (app.pressureAlerts.enabled) app.batteryAlerts.onReading(reading, settings)
     }
 
     private fun onScanError(error: BleScanner.Error) {
