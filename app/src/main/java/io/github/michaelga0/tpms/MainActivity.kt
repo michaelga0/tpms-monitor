@@ -63,9 +63,9 @@ class MainActivity : Activity() {
     }
 
     private fun editSensor(sensorId: String) {
-        showSensorEditor(this, sensorId, app.model.label(sensorId), save = { label ->
-            app.store.save(sensorId, label)
-            app.model.save(sensorId, label)
+        showSensorEditor(this, sensorId, app.model.settings(sensorId), save = { settings ->
+            app.store.save(sensorId, settings)
+            app.model.save(sensorId, settings)
             render()
         }, remove = {
             app.store.remove(sensorId)

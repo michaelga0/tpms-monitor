@@ -16,6 +16,7 @@ internal class DashboardView(
     private val onEditSensor: (String) -> Unit,
 ) : ScrollView(context) {
     private val accent = context.getColor(R.color.dashboard_accent)
+    private val danger = context.getColor(R.color.dashboard_danger)
     private val primaryText = context.getColor(R.color.dashboard_text_primary)
     private val secondary = context.getColor(R.color.dashboard_text_secondary)
     private val surface = context.getColor(R.color.dashboard_surface)
@@ -137,9 +138,10 @@ internal class DashboardView(
         }
 
         fun render(sensor: MonitorModel.SavedSensor) {
-            title.updateText(sensor.label)
-            id.visibility = if (sensor.label == sensor.sensorId) View.GONE else View.VISIBLE
-            val editDescription = "Edit ${sensor.label}"
+            val label = sensor.settings.label
+            title.updateText(label)
+            id.visibility = if (label == sensor.sensorId) View.GONE else View.VISIBLE
+            val editDescription = "Edit $label"
             if (edit.contentDescription != editDescription) edit.contentDescription = editDescription
             val reading = sensor.lastReading
             val age = sensor.freshAgeSeconds
@@ -150,7 +152,10 @@ internal class DashboardView(
                 else -> "%d °C  ·  %.2f V  ·  %ds ago".format(reading.temperatureC, reading.batteryVolts, age)
             })
             if (reading != null && age != null) {
-                pressure.updateText("%.1f PSI".format(reading.pressureKpa * 0.14503774))
+                val psi = reading.displayedPsi()
+                pressure.updateText("%.1f PSI".format(psi))
+                val color = if (sensor.settings.isOutsideRange(psi)) danger else accent
+                if (pressure.currentTextColor != color) pressure.setTextColor(color)
             }
         }
     }

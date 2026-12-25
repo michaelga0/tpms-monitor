@@ -8,22 +8,26 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.InputType
+import android.text.method.DigitsKeyListener
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.math.BigDecimal
+import java.util.Locale
 
 internal fun showSensorEditor(
     activity: Activity,
     sensorId: String,
-    currentLabel: String?,
-    save: (String) -> Unit,
+    settings: SensorSettings?,
+    save: (SensorSettings) -> Unit,
     remove: () -> Unit,
 ) {
     val dialog = Dialog(activity).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
@@ -32,6 +36,7 @@ internal fun showSensorEditor(
     val border = activity.getColor(R.color.dashboard_border)
     val inset = activity.getColor(R.color.dashboard_surface_inset)
     val accent = activity.getColor(R.color.dashboard_accent)
+    val locale = Locale.getDefault(Locale.Category.FORMAT)
     val gutter = activity.dp(20)
     fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(activity).apply {
         text = value
@@ -52,14 +57,14 @@ internal fun showSensorEditor(
         setPadding(gutter, gutter, gutter, gutter)
         isFocusableInTouchMode = true
     }
-    val title = if (currentLabel == null) "Add sensor" else "Edit sensor"
+    val title = if (settings == null) "Add sensor" else "Edit sensor"
     dialog.setTitle(title)
     panel.addRow(text(title, 22f, primary, bold = true).apply { isAccessibilityHeading = true })
     panel.addRow(text(sensorId, 13f, secondary), 2)
 
-    val input = EditText(activity).apply {
+    fun field(value: String, type: Int) = EditText(activity).apply {
         id = View.generateViewId()
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        inputType = type
         setSingleLine(true)
         textSize = 16f
         setTextColor(primary)
@@ -70,14 +75,41 @@ internal fun showSensorEditor(
         }
         minHeight = activity.dp(48)
         setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8))
-        setText(currentLabel.orEmpty())
+        setText(value)
         setSelection(length())
     }
+    fun threshold(value: BigDecimal) = field(
+        String.format(locale, "%.1f", value),
+        InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL,
+    ).apply {
+        keyListener = DigitsKeyListener.getInstance(locale, true, true)
+        fun roundInput() {
+            val rounded = parseThreshold(text.toString(), locale) ?: return
+            val formatted = String.format(locale, "%.1f", rounded)
+            if (text.toString() != formatted) {
+                setText(formatted)
+                setSelection(length())
+            }
+        }
+        setOnFocusChangeListener { _, focused -> if (!focused) roundInput() }
+        setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) roundInput()
+            false
+        }
+    }
+    val input = field(settings?.label.orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    val lower = threshold(settings?.lowerPsi ?: SensorSettings.DEFAULT_LOWER)
+    val upper = threshold(settings?.upperPsi ?: SensorSettings.DEFAULT_UPPER)
     val form = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        addRow(text("Label", 14f, primary, bold = true).apply { labelFor = input.id })
-        addRow(input, 6)
-        if (currentLabel != null) {
+        fun addField(name: String, field: EditText, space: Int = 0) {
+            addRow(text(name, 14f, primary, bold = true).apply { labelFor = field.id }, space)
+            addRow(field, 6)
+        }
+        addField("Label", input)
+        addField("Lower pressure (PSI)", lower, 12)
+        addField("Upper pressure (PSI)", upper, 12)
+        if (settings != null) {
             val removeButton = activity.dashboardButton(
                 "Remove sensor", textColor = activity.getColor(R.color.dashboard_danger),
             ) {
@@ -98,10 +130,24 @@ internal fun showSensorEditor(
             activity.dashboardButton("Cancel", onClick = dialog::dismiss),
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
         )
-        addView(activity.dashboardButton(if (currentLabel == null) "Add" else "Save", primary = true) {
+        addView(activity.dashboardButton(if (settings == null) "Add" else "Save", primary = true) saveAction@{
+            val lowerPsi = parseThreshold(lower.text.toString(), locale)
+            val upperPsi = parseThreshold(upper.text.toString(), locale)
+            if (lowerPsi == null || upperPsi == null) {
+                val message = "Enter a valid pressure"
+                lower.error = if (lowerPsi == null) message else null
+                upper.error = if (upperPsi == null) message else null
+                (if (lowerPsi == null) lower else upper).requestFocus()
+                return@saveAction
+            }
+            if (lowerPsi > upperPsi) {
+                upper.error = "Must be at least the lower pressure"
+                upper.requestFocus()
+                return@saveAction
+            }
             val label = input.text.toString().trim().ifEmpty { sensorId }
             dialog.dismiss()
-            save(label)
+            save(SensorSettings(label, lowerPsi, upperPsi))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = activity.dp(8)
         })
