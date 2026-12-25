@@ -29,7 +29,7 @@ internal class BleScanner(
         if (session != null) {
             stop()
             retried = false
-            handler.postDelayed(restartScan, RESTART_DELAY_MS)
+            start()
         }
     }
     private val filters = listOf(
@@ -128,7 +128,6 @@ internal class BleScanner(
 
     private companion object {
         const val SCAN_RENEWAL_MS = 30_000L
-        const val RESTART_DELAY_MS = 1_000L
         const val RETRY_DELAY_MS = 5_000L
     }
 }
