@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        startMonitoring(requestPermissions = false)
+        startMonitoring(requestPermissions = false, refreshScan = true)
         handler.post(refresh)
     }
 
@@ -39,13 +39,13 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun startMonitoring(requestPermissions: Boolean) {
-        if (!foreground || app.monitoring) return
+    private fun startMonitoring(requestPermissions: Boolean, refreshScan: Boolean = false) {
+        if (!foreground || (app.monitoring && !refreshScan)) return
         if (!MonitoringService.hasPermissions(this)) {
             if (requestPermissions) requestPermissions(MonitoringService.permissions, SCAN_PERMISSIONS_REQUEST)
             return
         }
-        MonitoringService.start(this)
+        MonitoringService.start(this, refreshScan)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

@@ -42,7 +42,13 @@ internal class MonitoringService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (app.monitoring) return START_STICKY
+        if (app.monitoring) {
+            if (intent?.action == ACTION_REFRESH_SCAN) {
+                scanner.stop()
+                startScanner()
+            }
+            return START_STICKY
+        }
         if (!hasPermissions(this)) {
             onScanError(BleScanner.Error.ACCESS_DENIED)
             return START_NOT_STICKY
@@ -100,6 +106,7 @@ internal class MonitoringService : Service() {
     companion object {
         private const val CHANNEL_ID = "monitoring"
         private const val NOTIFICATION_ID = 1
+        private const val ACTION_REFRESH_SCAN = "io.github.michaelga0.tpms.REFRESH_SCAN"
         val permissions = arrayOf(
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_CONNECT,
@@ -110,11 +117,13 @@ internal class MonitoringService : Service() {
         fun hasPermissions(context: Context): Boolean =
             permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-        fun start(context: Context) {
+        fun start(context: Context, refreshScan: Boolean = false) {
             val app = context.applicationContext as TpmsApplication
-            if (app.monitoring || !hasPermissions(context)) return
+            if ((app.monitoring && !refreshScan) || !hasPermissions(context)) return
             try {
-                context.startForegroundService(Intent(context, MonitoringService::class.java))
+                val intent = Intent(context, MonitoringService::class.java)
+                if (refreshScan) intent.action = ACTION_REFRESH_SCAN
+                context.startForegroundService(intent)
             } catch (error: ForegroundServiceStartNotAllowedException) {
                 Log.w("TPMS", "Android blocked the monitoring service start", error)
                 app.scanError = BleScanner.Error.FAILED
