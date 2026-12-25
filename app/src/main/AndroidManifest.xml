@@ -9,7 +9,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application android:name=".TpmsApplication" android:label="TPMS Monitor"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Tpms"
         android:allowBackup="false">
         <service android:name=".MonitoringService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
