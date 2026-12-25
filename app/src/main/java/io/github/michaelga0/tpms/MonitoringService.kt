@@ -92,7 +92,7 @@ internal class MonitoringService : Service() {
         if (!app.model.receive(reading)) return
         val settings = app.model.settings(reading.sensorId) ?: return
         app.updatePressureAlert()
-        if (app.pressureAlerts.enabled) app.batteryAlerts.onReading(reading, settings)
+        if (app.alertsEnabled) app.batteryAlerts.onReading(reading, settings)
     }
 
     private fun onScanError(error: BleScanner.Error) {

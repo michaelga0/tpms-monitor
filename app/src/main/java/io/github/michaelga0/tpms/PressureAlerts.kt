@@ -14,24 +14,11 @@ import android.media.MediaPlayer
 import android.util.Log
 
 internal class PressureAlerts(private val context: Context) {
-    private val preferences = context.getSharedPreferences("pressure-alerts", Context.MODE_PRIVATE)
     private val manager = context.getSystemService(NotificationManager::class.java)
     private var notificationPosted = false
     private var player: MediaPlayer? = null
 
-    val enabled: Boolean get() = preferences.getBoolean("enabled", false)
-
-    fun setEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean("enabled", enabled).apply()
-        if (enabled) {
-            createChannelIfNeeded()
-        } else {
-            stop()
-        }
-    }
-
     fun update(hasOutOfRangePressure: Boolean) {
-        if (!enabled) return
         if (!hasOutOfRangePressure) {
             if (notificationPosted) stop()
             return
@@ -99,7 +86,7 @@ internal class PressureAlerts(private val context: Context) {
         player = null
     }
 
-    private fun createChannelIfNeeded() {
+    fun createChannelIfNeeded() {
         if (manager.getNotificationChannel(CHANNEL_ID) == null) createChannel()
     }
 

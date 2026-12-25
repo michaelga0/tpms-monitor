@@ -64,7 +64,7 @@ class MainActivity : Activity() {
         if (requestCode == SCAN_PERMISSIONS_REQUEST) startMonitoring()
         if (requestCode == ALERT_PERMISSION_REQUEST) {
             val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            updateAlertsEnabled(granted)
+            app.alertsEnabled = granted
             if (!granted) {
                 Toast.makeText(this, "Allow notifications in Android settings to turn on alerts", Toast.LENGTH_LONG).show()
             }
@@ -78,18 +78,12 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ALERT_PERMISSION_REQUEST)
             return
         }
-        updateAlertsEnabled(enabled)
+        app.alertsEnabled = enabled
         render()
     }
 
-    private fun updateAlertsEnabled(enabled: Boolean) {
-        app.pressureAlerts.setEnabled(enabled)
-        if (!enabled) app.batteryAlerts.clearAll()
-        app.updatePressureAlert()
-    }
-
     private fun render() {
-        dashboard.showAlertsEnabled(app.pressureAlerts.enabled &&
+        dashboard.showAlertsEnabled(app.alertsEnabled &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         dashboard.render(
             app.model.screen(SystemClock.elapsedRealtime()),
