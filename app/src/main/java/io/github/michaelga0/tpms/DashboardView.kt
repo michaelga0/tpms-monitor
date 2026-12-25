@@ -96,6 +96,7 @@ internal class DashboardView(
         hasBackgroundLocation: Boolean,
     ) {
         val message = when (error) {
+            BleScanner.Error.BLUETOOTH_OFF -> "Bluetooth is off"
             BleScanner.Error.UNAVAILABLE -> "Bluetooth is unavailable"
             BleScanner.Error.ACCESS_DENIED -> "Bluetooth access denied"
             BleScanner.Error.FAILED -> "Scan failed"

@@ -18,7 +18,7 @@ internal class BleScanner(
     private val onReading: (Reading) -> Unit,
     private val onError: (Error) -> Unit,
 ) {
-    enum class Error { UNAVAILABLE, ACCESS_DENIED, FAILED }
+    enum class Error { BLUETOOTH_OFF, UNAVAILABLE, ACCESS_DENIED, FAILED }
 
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -35,13 +35,20 @@ internal class BleScanner(
 
     fun start(): Boolean {
         if (session != null) return true
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-            Log.w("TPMS", "Bluetooth scan permission is missing")
+        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w("TPMS", "Bluetooth scan or connect permission is missing")
             onError(Error.ACCESS_DENIED)
             return false
         }
         try {
-            val scanner = manager?.adapter?.bluetoothLeScanner
+            val adapter = manager?.adapter
+            if (adapter != null && !adapter.isEnabled) {
+                onError(Error.BLUETOOTH_OFF)
+                return false
+            }
+            val scanner = adapter?.bluetoothLeScanner
             if (scanner == null) {
                 onError(Error.UNAVAILABLE)
                 return false

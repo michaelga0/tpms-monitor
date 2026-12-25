@@ -27,7 +27,7 @@ internal class MonitoringService : Service() {
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                 BluetoothAdapter.STATE_ON -> restartScanner()
                 BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF ->
-                    onScanError(BleScanner.Error.UNAVAILABLE)
+                    onScanError(BleScanner.Error.BLUETOOTH_OFF)
             }
         }
     }
@@ -114,7 +114,7 @@ internal class MonitoringService : Service() {
         app.scanError = error
         scanner.stop()
         when (error) {
-            BleScanner.Error.UNAVAILABLE -> {
+            BleScanner.Error.BLUETOOTH_OFF, BleScanner.Error.UNAVAILABLE -> {
                 app.model.markReadingsStale(SystemClock.elapsedRealtime())
                 app.stopPressureAlert()
             }
