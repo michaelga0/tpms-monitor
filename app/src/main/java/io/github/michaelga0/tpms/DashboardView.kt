@@ -1,19 +1,14 @@
 package io.github.michaelga0.tpms
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import kotlin.math.roundToInt
 
 internal class DashboardView(
     context: Context,
@@ -24,9 +19,7 @@ internal class DashboardView(
     private val primaryText = context.getColor(R.color.dashboard_text_primary)
     private val secondary = context.getColor(R.color.dashboard_text_secondary)
     private val surface = context.getColor(R.color.dashboard_surface)
-    private val insetSurface = context.getColor(R.color.dashboard_surface_inset)
     private val border = context.getColor(R.color.dashboard_border)
-    private val ink = context.getColor(R.color.dashboard_on_accent)
     private val content = column()
     private val scanPanel = card()
     private val scanStatus = text("", 15f, primaryText)
@@ -52,7 +45,7 @@ internal class DashboardView(
         }
 
         val header = row()
-        header.addView(View(context).apply { background = rounded(accent, 2) }, LinearLayout.LayoutParams(dp(4), dp(28)))
+        header.addView(View(context).apply { background = context.rounded(accent, 2) }, LinearLayout.LayoutParams(dp(4), dp(28)))
         header.addView(text("TPMS Monitor", 26f, primaryText, bold = true).apply {
             setPadding(dp(12), 0, 0, 0)
             isAccessibilityHeading = true
@@ -167,7 +160,7 @@ internal class DashboardView(
         heading.addView(text(title, 20f, primaryText, bold = true).apply {
             isAccessibilityHeading = true
         }, weighted())
-        count.background = rounded(surface, 12)
+        count.background = context.rounded(surface, 12)
         count.setPadding(dp(10), dp(4), dp(10), dp(4))
         heading.addView(count)
         content.append(heading, 16)
@@ -177,44 +170,19 @@ internal class DashboardView(
     private fun emptyCard(message: String) = card().apply { append(text(message, 15f, secondary)) }
 
     private fun card() = column().apply {
-        background = rounded(surface, 16, border)
+        background = context.rounded(surface, 16, border)
         val inset = dp(12)
         setPadding(inset, inset, inset, inset)
     }
 
-    private fun action(title: String, primary: Boolean = false, onClick: () -> Unit) = Button(context).apply {
-        text = title
-        textSize = 14f
-        isAllCaps = false
-        minimumHeight = dp(48)
-        minHeight = dp(48)
-        minimumWidth = 0
-        minWidth = 0
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-        setTextColor(if (primary) ink else accent)
-        backgroundTintList = null
-        background = RippleDrawable(
-            ColorStateList.valueOf(context.getColor(
-                if (primary) R.color.dashboard_ripple_on_accent else R.color.dashboard_ripple_on_surface,
-            )),
-            rounded(if (primary) accent else insetSurface, 12),
-            null,
-        )
-        stateListAnimator = null
-        setOnClickListener { onClick() }
-    }
+    private fun action(title: String, primary: Boolean = false, onClick: () -> Unit) =
+        context.dashboardButton(title, primary, onClick = onClick)
 
     private fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
         text = value
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun rounded(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-        if (stroke != null) setStroke(dp(1), stroke)
     }
 
     private fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -232,5 +200,5 @@ internal class DashboardView(
         if (text != value) text = value
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+    private fun dp(value: Int) = context.dp(value)
 }

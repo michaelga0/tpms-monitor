@@ -7,6 +7,7 @@
     <color name="dashboard_surface_inset">#1D303E</color>
     <color name="dashboard_border">#2C3D4F</color>
     <color name="dashboard_on_accent">#0B1E1E</color>
+    <color name="dashboard_danger">#FFADA9</color>
     <color name="dashboard_ripple_on_accent">#22000000</color>
     <color name="dashboard_ripple_on_surface">#33FFFFFF</color>
 </resources>
