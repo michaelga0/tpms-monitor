@@ -24,7 +24,7 @@ internal class MonitoringService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !app.monitoring) return
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-                BluetoothAdapter.STATE_ON -> startScanner()
+                BluetoothAdapter.STATE_ON -> restartScanner()
                 BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
                     scanner.stop()
                     app.scanError = BleScanner.Error.UNAVAILABLE
@@ -33,10 +33,20 @@ internal class MonitoringService : Service() {
         }
     }
 
+    private val screenWake = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_ON && app.monitoring && app.scanError == BleScanner.Error.FAILED) {
+                Log.i("TPMS", "Retrying failed Bluetooth scan after screen wake")
+                restartScanner()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         registerReceiver(bluetoothState, filter, Context.RECEIVER_EXPORTED)
+        registerReceiver(screenWake, IntentFilter(Intent.ACTION_SCREEN_ON), Context.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -45,8 +55,7 @@ internal class MonitoringService : Service() {
         if (app.monitoring) {
             if (intent?.action == ACTION_REFRESH_SCAN) {
                 app.updatePressureAlert()
-                scanner.stop()
-                startScanner()
+                restartScanner()
             }
             return START_STICKY
         }
@@ -77,6 +86,8 @@ internal class MonitoringService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(bluetoothState)
+        unregisterReceiver(screenWake)
+        Log.i("TPMS", "Monitoring service destroyed; scan error=${app.scanError}")
         scanner.stop()
         app.stopPressureAlert()
         app.monitoring = false
@@ -88,6 +99,11 @@ internal class MonitoringService : Service() {
         scanner.start()
     }
 
+    private fun restartScanner() {
+        app.scanError = null
+        scanner.restart()
+    }
+
     private fun onReading(reading: Reading) {
         if (!app.model.receive(reading)) return
         val settings = app.model.settings(reading.sensorId) ?: return
@@ -97,10 +113,14 @@ internal class MonitoringService : Service() {
 
     private fun onScanError(error: BleScanner.Error) {
         app.scanError = error
-        if (error == BleScanner.Error.UNAVAILABLE) {
-            scanner.stop()
-        } else {
-            stopSelf()
+        scanner.stop()
+        when (error) {
+            BleScanner.Error.UNAVAILABLE -> Unit
+            BleScanner.Error.FAILED -> Log.w("TPMS", "Scan failed; keeping monitoring service alive for recovery")
+            BleScanner.Error.ACCESS_DENIED -> {
+                Log.w("TPMS", "Stopping monitoring service because Bluetooth or location access was denied")
+                stopSelf()
+            }
         }
     }
 

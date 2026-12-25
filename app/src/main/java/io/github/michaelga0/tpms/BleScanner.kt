@@ -26,11 +26,7 @@ internal class BleScanner(
     private var retried = false
     private val restartScan = Runnable { start() }
     private val renewScan = Runnable {
-        if (session != null) {
-            stop()
-            retried = false
-            start()
-        }
+        if (session != null) restart()
     }
     private val filters = listOf(
         ScanFilter.Builder().setDeviceName(TpmsPacket.DEVICE_NAME).build(),
@@ -108,6 +104,12 @@ internal class BleScanner(
             onError(Error.ACCESS_DENIED)
             return false
         }
+    }
+
+    fun restart() {
+        stop()
+        retried = false
+        start()
     }
 
     fun stop() {
