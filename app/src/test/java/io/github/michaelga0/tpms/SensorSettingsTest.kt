@@ -46,6 +46,27 @@ class SensorSettingsTest {
         assertNull(model.pressureAlertExpiresAt(25_000L))
     }
 
+    @Test fun bluetoothLossImmediatelyInvalidatesReadingsUntilNewPacketsArrive() {
+        val model = MonitorModel(mapOf("front" to SensorSettings("Front"), "rear" to SensorSettings("Rear")))
+        val low = Reading("front", 200.0, 16, 1_000L, 2.89)
+        model.receive(low)
+        model.receive(low.copy(sensorId = "rear"))
+        model.receive(low.copy(sensorId = "nearby"))
+        assertEquals(21_000L, model.pressureAlertExpiresAt(1_500L))
+
+        model.markReadingsStale(1_500L)
+        val stale = model.screen(1_500L)
+        assertEquals(low, stale.saved.first().lastReading)
+        assertTrue(stale.saved.all { it.freshAgeSeconds == null })
+        assertTrue(stale.nearby.isEmpty())
+        assertNull(model.pressureAlertExpiresAt(1_500L))
+        assertFalse(model.receive(low.copy(receivedAtMs = 1_499L)))
+
+        assertTrue(model.receive(low.copy(receivedAtMs = 1_600L)))
+        assertEquals(listOf(0L, null), model.screen(1_600L).saved.map { it.freshAgeSeconds })
+        assertEquals(21_600L, model.pressureAlertExpiresAt(1_600L))
+    }
+
     @Test fun comparesDisplayedPressureAgainstInclusiveLimits() {
         val settings = SensorSettings("Spare")
         fun reading(kpa: Double) = Reading("001122", kpa, 16, 1234L, 2.89).displayedPsi()

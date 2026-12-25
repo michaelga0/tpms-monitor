@@ -12,8 +12,14 @@ internal class MonitorModel(initialSettings: Map<String, SensorSettings>) {
 
     private val settings = initialSettings.toMutableMap()
     private val readings = mutableMapOf<String, Reading>()
+    private var staleThroughMs = Long.MIN_VALUE
+
+    fun markReadingsStale(nowMs: Long) {
+        staleThroughMs = nowMs
+    }
 
     fun receive(reading: Reading): Boolean {
+        if (reading.receivedAtMs <= staleThroughMs) return false
         val previous = readings[reading.sensorId]
         if (previous != null && previous.receivedAtMs > reading.receivedAtMs) return false
         readings[reading.sensorId] = reading
@@ -49,6 +55,7 @@ internal class MonitorModel(initialSettings: Map<String, SensorSettings>) {
     }
 
     private fun freshAge(nowMs: Long, reading: Reading): Long? {
+        if (reading.receivedAtMs <= staleThroughMs) return null
         val ageMs = (nowMs - reading.receivedAtMs).coerceAtLeast(0)
         return if (ageMs < READING_FRESHNESS_MS) ageMs / 1000 else null
     }

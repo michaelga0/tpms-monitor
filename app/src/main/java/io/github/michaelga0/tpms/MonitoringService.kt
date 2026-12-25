@@ -15,6 +15,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 
 internal class MonitoringService : Service() {
@@ -25,10 +26,8 @@ internal class MonitoringService : Service() {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !app.monitoring) return
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                 BluetoothAdapter.STATE_ON -> restartScanner()
-                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
-                    scanner.stop()
-                    app.scanError = BleScanner.Error.UNAVAILABLE
-                }
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF ->
+                    onScanError(BleScanner.Error.UNAVAILABLE)
             }
         }
     }
@@ -115,7 +114,10 @@ internal class MonitoringService : Service() {
         app.scanError = error
         scanner.stop()
         when (error) {
-            BleScanner.Error.UNAVAILABLE -> Unit
+            BleScanner.Error.UNAVAILABLE -> {
+                app.model.markReadingsStale(SystemClock.elapsedRealtime())
+                app.stopPressureAlert()
+            }
             BleScanner.Error.FAILED -> Log.w("TPMS", "Scan failed; keeping monitoring service alive for recovery")
             BleScanner.Error.ACCESS_DENIED -> {
                 Log.w("TPMS", "Stopping monitoring service because Bluetooth or location access was denied")
