@@ -19,10 +19,6 @@ internal class PressureAlerts(private val context: Context) {
     private var notificationPosted = false
     private var player: MediaPlayer? = null
 
-    init {
-        manager.deleteNotificationChannel("pressure-alerts")
-    }
-
     val enabled: Boolean get() = preferences.getBoolean("enabled", false)
 
     fun setEnabled(enabled: Boolean) {
